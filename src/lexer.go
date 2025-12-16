@@ -146,6 +146,8 @@ func (l *Lexer) NextToken() Token {
 		tok = Token{Type: TOKEN_SEMI, Literal: ";", Line: tok.Line, Column: tok.Column}
 	case '$':
 		tok = Token{Type: TOKEN_DOLLAR, Literal: "$", Line: tok.Line, Column: tok.Column}
+	case '.':
+		tok = Token{Type: TOKEN_DOT, Literal: ".", Line: tok.Line, Column: tok.Column}
 	case '"':
 		tok.Type = TOKEN_STRING
 		tok.Literal = l.readString()

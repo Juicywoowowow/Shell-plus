@@ -31,8 +31,8 @@ func (p *Program) TokenLiteral() string {
 
 // TypeAnnotation represents a type annotation
 type TypeAnnotation struct {
-	Name      string   // "string", "int", "bool", "array"
-	ElemType  *TypeAnnotation // for array<T>
+	Name     string          // "string", "int", "bool", "array"
+	ElemType *TypeAnnotation // for array<T>
 }
 
 // LetStatement represents: let x: type = value
@@ -286,3 +286,39 @@ type IncrementStatement struct {
 
 func (is *IncrementStatement) statementNode()       {}
 func (is *IncrementStatement) TokenLiteral() string { return is.Token.Literal }
+
+// StructField represents a field in a struct definition
+type StructField struct {
+	Name string
+	Type *TypeAnnotation
+}
+
+// StructDefinition represents: struct Name { field: type, ... }
+type StructDefinition struct {
+	Token  Token
+	Name   string
+	Fields []*StructField
+}
+
+func (sd *StructDefinition) statementNode()       {}
+func (sd *StructDefinition) TokenLiteral() string { return sd.Token.Literal }
+
+// StructLiteral represents: StructName { field: value, ... }
+type StructLiteral struct {
+	Token      Token
+	StructName string
+	Fields     map[string]Expression
+}
+
+func (sl *StructLiteral) expressionNode()      {}
+func (sl *StructLiteral) TokenLiteral() string { return sl.Token.Literal }
+
+// FieldAccess represents: expr.field
+type FieldAccess struct {
+	Token  Token
+	Object Expression
+	Field  string
+}
+
+func (fa *FieldAccess) expressionNode()      {}
+func (fa *FieldAccess) TokenLiteral() string { return fa.Token.Literal }

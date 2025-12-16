@@ -71,10 +71,23 @@ func (cg *CodeGenerator) generateStatement(stmt Statement) {
 		cg.generateIncrementStatement(s)
 	case *ExpressionStatement:
 		cg.generateExpressionStatement(s)
+	case *StructDefinition:
+		cg.generateStructDefinition(s)
 	}
 }
 
 func (cg *CodeGenerator) generateLetStatement(s *LetStatement) {
+	// Check if value is a struct literal
+	if structLit, ok := s.Value.(*StructLiteral); ok {
+		// Generate struct as individual prefixed variables
+		cg.emit(fmt.Sprintf("# %s: %s", s.Name.Value, structLit.StructName))
+		for fieldName, fieldValue := range structLit.Fields {
+			value := cg.generateExpression(fieldValue)
+			cg.emit(fmt.Sprintf("%s_%s=%s", s.Name.Value, fieldName, value))
+		}
+		return
+	}
+
 	value := cg.generateExpression(s.Value)
 
 	if s.Type != nil && s.Type.Name == "array" {
@@ -318,6 +331,10 @@ func (cg *CodeGenerator) generateExpression(expr Expression) string {
 		return cg.generateCallExpression(e)
 	case *CommandSubstitution:
 		return fmt.Sprintf("$(%s)", strings.TrimSpace(e.Command))
+	case *StructLiteral:
+		return cg.generateStructLiteral(e)
+	case *FieldAccess:
+		return cg.generateFieldAccess(e)
 	}
 
 	return ""
@@ -428,7 +445,39 @@ func (cg *CodeGenerator) generateExpressionRaw(expr Expression) string {
 		return fmt.Sprintf("\"%s\"", e.Value)
 	case *VariableRef:
 		return fmt.Sprintf("$%s", e.Name)
+	case *FieldAccess:
+		return cg.generateFieldAccess(e)
 	default:
 		return cg.generateExpression(expr)
+	}
+}
+
+// generateStructDefinition generates bash associative array declaration comment
+// Struct definitions don't generate code, they're just type info
+func (cg *CodeGenerator) generateStructDefinition(s *StructDefinition) {
+	fields := []string{}
+	for _, f := range s.Fields {
+		fields = append(fields, fmt.Sprintf("%s: %s", f.Name, f.Type.Name))
+	}
+	cg.emit(fmt.Sprintf("# struct %s { %s }", s.Name, strings.Join(fields, ", ")))
+}
+
+// generateStructLiteral generates bash associative array for struct instance
+func (cg *CodeGenerator) generateStructLiteral(e *StructLiteral) string {
+	// In bash, we'll use naming convention VARNAME_field for struct fields
+	// Return empty since struct literals are typically assigned to a variable
+	return ""
+}
+
+// generateFieldAccess generates bash variable access for struct field
+func (cg *CodeGenerator) generateFieldAccess(e *FieldAccess) string {
+	// Get the object name
+	switch obj := e.Object.(type) {
+	case *Identifier:
+		return fmt.Sprintf("\"${%s_%s}\"", obj.Value, e.Field)
+	case *VariableRef:
+		return fmt.Sprintf("\"${%s_%s}\"", obj.Name, e.Field)
+	default:
+		return ""
 	}
 }

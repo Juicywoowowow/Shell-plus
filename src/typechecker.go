@@ -7,7 +7,8 @@ import (
 // Type represents a Shell++ type
 type Type struct {
 	Name     string
-	ElemType *Type // for arrays
+	ElemType *Type            // for arrays
+	Fields   map[string]*Type // for structs
 }
 
 func (t *Type) String() string {
@@ -35,11 +36,13 @@ func (t *Type) Equals(other *Type) bool {
 
 // Symbol represents a variable or function in the symbol table
 type Symbol struct {
-	Name       string
-	Type       *Type
-	IsFunction bool
-	Parameters []*Type
-	ReturnType *Type
+	Name         string
+	Type         *Type
+	IsFunction   bool
+	IsStruct     bool
+	Parameters   []*Type
+	ReturnType   *Type
+	StructFields map[string]*Type
 }
 
 // SymbolTable holds variable and function bindings
@@ -69,15 +72,17 @@ func (st *SymbolTable) Resolve(name string) (*Symbol, bool) {
 
 // TypeChecker performs type checking on the AST
 type TypeChecker struct {
-	errors []string
-	scope  *SymbolTable
+	errors      []string
+	scope       *SymbolTable
+	structTypes map[string]*StructDefinition
 }
 
 // NewTypeChecker creates a new type checker
 func NewTypeChecker() *TypeChecker {
 	return &TypeChecker{
-		errors: []string{},
-		scope:  NewSymbolTable(nil),
+		errors:      []string{},
+		scope:       NewSymbolTable(nil),
+		structTypes: make(map[string]*StructDefinition),
 	}
 }
 
@@ -137,6 +142,8 @@ func (tc *TypeChecker) checkStatement(stmt Statement) {
 		tc.checkIncrementStatement(s)
 	case *ExpressionStatement:
 		tc.checkExpression(s.Expression)
+	case *StructDefinition:
+		tc.checkStructDefinition(s)
 	}
 }
 
@@ -364,6 +371,10 @@ func (tc *TypeChecker) checkExpression(expr Expression) *Type {
 		return tc.checkCallExpression(e)
 	case *CommandSubstitution:
 		return &Type{Name: "string"}
+	case *StructLiteral:
+		return tc.checkStructLiteral(e)
+	case *FieldAccess:
+		return tc.checkFieldAccess(e)
 	}
 
 	return nil
@@ -470,5 +481,85 @@ func (tc *TypeChecker) annotationToType(ann *TypeAnnotation) *Type {
 	if ann.ElemType != nil {
 		t.ElemType = tc.annotationToType(ann.ElemType)
 	}
+	// For struct types, add field info
+	if structDef, ok := tc.structTypes[ann.Name]; ok {
+		t.Fields = make(map[string]*Type)
+		for _, field := range structDef.Fields {
+			t.Fields[field.Name] = tc.annotationToType(field.Type)
+		}
+	}
 	return t
+}
+
+// checkStructDefinition registers a struct type
+func (tc *TypeChecker) checkStructDefinition(s *StructDefinition) {
+	tc.structTypes[s.Name] = s
+
+	fields := make(map[string]*Type)
+	for _, field := range s.Fields {
+		fields[field.Name] = tc.annotationToType(field.Type)
+	}
+
+	tc.scope.Define(s.Name, &Symbol{
+		Name:         s.Name,
+		IsStruct:     true,
+		StructFields: fields,
+	})
+}
+
+// checkStructLiteral type-checks a struct literal
+func (tc *TypeChecker) checkStructLiteral(e *StructLiteral) *Type {
+	structDef, ok := tc.structTypes[e.StructName]
+	if !ok {
+		tc.addError(e.Token.Line, fmt.Sprintf("undefined struct type: %s", e.StructName))
+		return nil
+	}
+
+	// Check field types
+	fieldTypes := make(map[string]*Type)
+	for _, field := range structDef.Fields {
+		fieldTypes[field.Name] = tc.annotationToType(field.Type)
+	}
+
+	for name, value := range e.Fields {
+		expectedType, ok := fieldTypes[name]
+		if !ok {
+			tc.addError(e.Token.Line, fmt.Sprintf("unknown field '%s' in struct %s", name, e.StructName))
+			continue
+		}
+		actualType := tc.checkExpression(value)
+		if actualType != nil && expectedType != nil && !expectedType.Equals(actualType) {
+			tc.addError(e.Token.Line, fmt.Sprintf(
+				"field '%s': expected %s, got %s",
+				name, expectedType.String(), actualType.String(),
+			))
+		}
+	}
+
+	return &Type{Name: e.StructName, Fields: fieldTypes}
+}
+
+// checkFieldAccess type-checks field access (expr.field)
+func (tc *TypeChecker) checkFieldAccess(e *FieldAccess) *Type {
+	objType := tc.checkExpression(e.Object)
+	if objType == nil {
+		return nil
+	}
+
+	// Look up the struct type
+	structDef, ok := tc.structTypes[objType.Name]
+	if !ok {
+		tc.addError(e.Token.Line, fmt.Sprintf("type %s has no fields", objType.Name))
+		return nil
+	}
+
+	// Find the field
+	for _, field := range structDef.Fields {
+		if field.Name == e.Field {
+			return tc.annotationToType(field.Type)
+		}
+	}
+
+	tc.addError(e.Token.Line, fmt.Sprintf("struct %s has no field '%s'", objType.Name, e.Field))
+	return nil
 }

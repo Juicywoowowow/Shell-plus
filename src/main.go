@@ -5,12 +5,48 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 )
 
 var (
-	version = "1.0.0"
+	version = "2.0.0"
 )
+
+// formatErrorWithContext formats an error with source context
+func formatErrorWithContext(source string, errMsg string) string {
+	// Parse line number from error message
+	lineRegex := regexp.MustCompile(`[Ll]ine (\d+)`)
+	matches := lineRegex.FindStringSubmatch(errMsg)
+	if len(matches) < 2 {
+		return errMsg
+	}
+
+	lineNum, err := strconv.Atoi(matches[1])
+	if err != nil {
+		return errMsg
+	}
+
+	lines := strings.Split(source, "\n")
+	if lineNum < 1 || lineNum > len(lines) {
+		return errMsg
+	}
+
+	// Build context output
+	var sb strings.Builder
+	sb.WriteString(fmt.Sprintf("\n  %s\n", errMsg))
+
+	// Show the offending line
+	sourceLine := lines[lineNum-1]
+	sb.WriteString(fmt.Sprintf("  %4d | %s\n", lineNum, sourceLine))
+
+	// Add caret indicator (point to start of content after whitespace)
+	indent := len(sourceLine) - len(strings.TrimLeft(sourceLine, " \t"))
+	sb.WriteString(fmt.Sprintf("       | %s^\n", strings.Repeat(" ", indent)))
+
+	return sb.String()
+}
 
 func main() {
 	// CLI flags
@@ -58,21 +94,23 @@ func main() {
 		os.Exit(1)
 	}
 
+	sourceCode := string(content)
+
 	if *verbose {
 		fmt.Printf("Compiling %s...\n", inputFile)
 	}
 
 	// Lexer
-	lexer := NewLexer(string(content))
+	lexer := NewLexer(sourceCode)
 
 	// Parser
 	parser := NewParser(lexer)
 	program := parser.ParseProgram()
 
 	if len(parser.Errors()) > 0 {
-		fmt.Fprintf(os.Stderr, "Parse errors:\n")
-		for _, err := range parser.Errors() {
-			fmt.Fprintf(os.Stderr, "  %s\n", err)
+		fmt.Fprintf(os.Stderr, "Parse errors in %s:\n", inputFile)
+		for _, errMsg := range parser.Errors() {
+			fmt.Fprintf(os.Stderr, "%s", formatErrorWithContext(sourceCode, errMsg))
 		}
 		os.Exit(1)
 	}
@@ -86,9 +124,9 @@ func main() {
 	typeChecker.Check(program)
 
 	if len(typeChecker.Errors()) > 0 {
-		fmt.Fprintf(os.Stderr, "Type errors:\n")
-		for _, err := range typeChecker.Errors() {
-			fmt.Fprintf(os.Stderr, "  %s\n", err)
+		fmt.Fprintf(os.Stderr, "Type errors in %s:\n", inputFile)
+		for _, errMsg := range typeChecker.Errors() {
+			fmt.Fprintf(os.Stderr, "%s", formatErrorWithContext(sourceCode, errMsg))
 		}
 		os.Exit(1)
 	}

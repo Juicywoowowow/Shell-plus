@@ -1,0 +1,42 @@
+// Structs example in Shell++
+// Demonstrates struct definitions and field access
+
+// Define a struct type
+struct Person {
+    name: string,
+    age: int,
+    active: bool
+}
+
+// Create a struct instance
+let user: Person = Person {
+    name: "Alice",
+    age: 30,
+    active: true
+}
+
+// Access struct fields
+echo "Name:"
+echo $user.name
+echo "Age:"
+echo $user.age
+
+// Use in conditions
+if ($user.active == true) {
+    echo "User is active!"
+}
+
+// Define another struct
+struct Config {
+    host: string,
+    port: int
+}
+
+let server: Config = Config {
+    host: "localhost",
+    port: 8080
+}
+
+echo "Server:"
+echo $server.host
+echo $server.port

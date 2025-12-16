@@ -61,6 +61,8 @@ func (p *Parser) parseStatement() Statement {
 	switch p.curToken.Type {
 	case TOKEN_LET:
 		return p.parseLetStatement()
+	case TOKEN_STRUCT:
+		return p.parseStructDefinition()
 	case TOKEN_FUNC:
 		return p.parseFunctionStatement()
 	case TOKEN_RETURN:
@@ -131,6 +133,9 @@ func (p *Parser) parseTypeAnnotation() *TypeAnnotation {
 				return nil
 			}
 		}
+	case TOKEN_IDENT:
+		// User-defined struct type
+		ta.Name = p.curToken.Literal
 	default:
 		p.addError(fmt.Sprintf("expected type, got %s", p.curToken.Literal))
 		return nil
@@ -546,6 +551,7 @@ var precedences = map[TokenType]int{
 	TOKEN_SLASH:   PRODUCT,
 	TOKEN_PERCENT: PRODUCT,
 	TOKEN_LPAREN:  CALL,
+	TOKEN_DOT:     CALL,
 }
 
 func (p *Parser) peekPrecedence() int {
@@ -567,7 +573,13 @@ func (p *Parser) parseExpression(precedence int) Expression {
 
 	switch p.curToken.Type {
 	case TOKEN_IDENT:
-		left = &Identifier{Token: p.curToken, Value: p.curToken.Literal}
+		ident := &Identifier{Token: p.curToken, Value: p.curToken.Literal}
+		// Check if this is a struct literal: StructName { ... }
+		if p.peekToken.Type == TOKEN_LBRACE {
+			left = p.parseStructLiteral(ident.Value)
+		} else {
+			left = ident
+		}
 	case TOKEN_INT:
 		val, _ := strconv.ParseInt(p.curToken.Literal, 10, 64)
 		left = &IntegerLiteral{Token: p.curToken, Value: val}
@@ -629,6 +641,14 @@ func (p *Parser) parseExpression(precedence int) Expression {
 				left = p.parseCallExpression(ident.Value)
 			} else {
 				return left
+			}
+		case TOKEN_DOT:
+			p.nextToken() // consume dot
+			p.nextToken() // move to field name
+			left = &FieldAccess{
+				Token:  p.curToken,
+				Object: left,
+				Field:  p.curToken.Literal,
 			}
 		default:
 			return left
@@ -695,4 +715,100 @@ func (p *Parser) expectPeek(t TokenType) bool {
 	}
 	p.addError(fmt.Sprintf("expected %s, got %s", t.String(), p.peekToken.Literal))
 	return false
+}
+
+// parseStructDefinition parses: struct Name { field: type, ... }
+func (p *Parser) parseStructDefinition() *StructDefinition {
+	stmt := &StructDefinition{Token: p.curToken}
+
+	if !p.expectPeek(TOKEN_IDENT) {
+		return nil
+	}
+	stmt.Name = p.curToken.Literal
+
+	if !p.expectPeek(TOKEN_LBRACE) {
+		return nil
+	}
+
+	stmt.Fields = []*StructField{}
+
+	for p.peekToken.Type != TOKEN_RBRACE && p.peekToken.Type != TOKEN_EOF {
+		p.nextToken()
+
+		if p.curToken.Type == TOKEN_NEWLINE {
+			continue
+		}
+
+		if p.curToken.Type != TOKEN_IDENT {
+			p.addError(fmt.Sprintf("expected field name, got %s", p.curToken.Literal))
+			return nil
+		}
+
+		field := &StructField{Name: p.curToken.Literal}
+
+		if !p.expectPeek(TOKEN_COLON) {
+			return nil
+		}
+
+		p.nextToken()
+		field.Type = p.parseTypeAnnotation()
+		stmt.Fields = append(stmt.Fields, field)
+
+		// Optional comma
+		if p.peekToken.Type == TOKEN_COMMA {
+			p.nextToken()
+		}
+	}
+
+	if !p.expectPeek(TOKEN_RBRACE) {
+		return nil
+	}
+
+	return stmt
+}
+
+// parseStructLiteral parses: StructName { field: value, ... }
+func (p *Parser) parseStructLiteral(structName string) *StructLiteral {
+	lit := &StructLiteral{
+		Token:      p.curToken,
+		StructName: structName,
+		Fields:     make(map[string]Expression),
+	}
+
+	if !p.expectPeek(TOKEN_LBRACE) {
+		return nil
+	}
+
+	for p.peekToken.Type != TOKEN_RBRACE && p.peekToken.Type != TOKEN_EOF {
+		p.nextToken()
+
+		if p.curToken.Type == TOKEN_NEWLINE {
+			continue
+		}
+
+		if p.curToken.Type != TOKEN_IDENT {
+			p.addError(fmt.Sprintf("expected field name, got %s", p.curToken.Literal))
+			return nil
+		}
+
+		fieldName := p.curToken.Literal
+
+		if !p.expectPeek(TOKEN_COLON) {
+			return nil
+		}
+
+		p.nextToken()
+		lit.Fields[fieldName] = p.parseExpression(LOWEST)
+
+		// Optional comma
+		if p.peekToken.Type == TOKEN_COMMA {
+			p.nextToken()
+		}
+	}
+
+	if !p.expectPeek(TOKEN_RBRACE) {
+		return nil
+	}
+
+	return lit
 }
