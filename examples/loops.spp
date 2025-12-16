@@ -1,0 +1,37 @@
+// Loops example in Shell++
+// Demonstrates for, foreach, and while loops
+
+echo "=== Loop Constructs Demo ==="
+
+// C-style for loop
+echo "Counting from 0 to 4:"
+for (i := 0; i < 5; i++) {
+    echo $i
+}
+
+// Foreach loop with array
+let fruits: array<string> = ["apple", "banana", "cherry"]
+echo "Fruits:"
+foreach fruit in $fruits {
+    echo $fruit
+}
+
+// While loop
+echo "Countdown:"
+let counter: int = 5
+while ($counter > 0) {
+    echo $counter
+    counter -= 1
+}
+echo "Liftoff!"
+
+// Nested loops
+echo "Multiplication table (3x3):"
+for (x := 1; x < 4; x++) {
+    for (y := 1; y < 4; y++) {
+        let result: int = $x * $y
+        echo $result
+    }
+}
+
+echo "=== Demo Complete ==="

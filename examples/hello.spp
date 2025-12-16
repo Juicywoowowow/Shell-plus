@@ -1,0 +1,28 @@
+// Hello World example in Shell++
+// Demonstrates typed variables and basic output
+
+// Variable declarations with types
+let greeting: string = "Hello, Shell++!"
+let count: int = 42
+let enabled: bool = true
+
+// Simple output
+echo $greeting
+echo "The answer is:"
+echo $count
+
+// Conditional based on typed boolean
+if ($enabled == true) {
+    echo "Shell++ is enabled!"
+} else {
+    echo "Shell++ is disabled"
+}
+
+// Function with typed parameters
+func greet(name: string): string {
+    echo "Hello, $name!"
+    return $name
+}
+
+// Call the function
+greet("World")

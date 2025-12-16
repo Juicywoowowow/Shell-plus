@@ -1,0 +1,36 @@
+// Try/Catch example in Shell++
+// Demonstrates error handling with try/catch/finally
+
+echo "=== Error Handling Demo ==="
+
+// Simple try/catch
+try {
+    echo "Attempting risky operation..."
+    exit 1
+} catch (err) {
+    echo "Caught error with code: $err"
+} finally {
+    echo "Cleanup complete"
+}
+
+echo "Program continues after error handling"
+
+// Function that might fail
+func divide(a: int, b: int): int {
+    if ($b == 0) {
+        echo "Error: Division by zero!"
+        exit 1
+    }
+    return $a
+}
+
+// Safe division with error handling
+try {
+    echo "Dividing 10 by 2..."
+    divide(10, 2)
+    echo "Division successful"
+} catch (err) {
+    echo "Division failed with code: $err"
+}
+
+echo "=== Demo Complete ==="
